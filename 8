@@ -1,0 +1,69 @@
+import pandas as pd
+import numpy as np
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import r2_score
+
+df = pd.read_csv("data/day20_integration.csv")
+
+print("شكل البيانات:")
+print(df.head())
+
+target = df.columns[-1]
+
+X = df.drop(columns=[target])
+y = df[target]
+
+num_cols = X.select_dtypes(include=np.number).columns
+cat_cols = X.select_dtypes(exclude=np.number).columns
+
+
+encoder = OneHotEncoder(sparse_output=False, drop="first")
+encoded = encoder.fit_transform(X[cat_cols])
+
+encoded_df = pd.DataFrame(encoded, 
+                          columns=encoder.get_feature_names_out(cat_cols))
+
+scaler = StandardScaler()
+scaled = scaler.fit_transform(X[num_cols])
+
+scaled_df = pd.DataFrame(scaled, columns=num_cols)
+
+X_baseline = pd.concat([scaled_df, encoded_df], axis=1)
+
+
+X_engineered = X_baseline.copy()
+
+if len(num_cols) >= 2:
+    col1 = num_cols[0]
+    col2 = num_cols[1]
+    X_engineered["interaction"] = scaled_df[col1] * scaled_df[col2]
+
+if len(num_cols) >= 1:
+    col = num_cols[0]
+    X_engineered["log_feature"] = np.log1p(abs(scaled_df[col]))
+
+print("\nعدد الميزات قبل:", X_baseline.shape[1])
+print("عدد الميزات بعد:", X_engineered.shape[1])
+
+X_train_b, X_test_b, y_train, y_test = train_test_split(
+    X_baseline, y, test_size=0.2, random_state=42
+)
+
+X_train_e, X_test_e, _, _ = train_test_split(
+    X_engineered, y, test_size=0.2, random_state=42
+)
+
+model1 = LinearRegression()
+model1.fit(X_train_b, y_train)
+pred_b = model1.predict(X_test_b)
+r2_baseline = r2_score(y_test, pred_b)
+
+model2 = LinearRegression()
+model2.fit(X_train_e, y_train)
+pred_e = model2.predict(X_test_e)
+r2_engineered = r2_score(y_test, pred_e)
+
+print("\nR2 Baseline:", r2_baseline)
+print("R2 Engineered:", r2_engineered)
